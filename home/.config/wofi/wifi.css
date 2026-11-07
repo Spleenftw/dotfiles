@@ -1,0 +1,24 @@
+@import url("../dotfiles/generated/colors.css");
+
+window#window {
+    font-family: "JetBrainsMono Nerd Font", monospace;
+    font-size: 14px;
+    color: @wal_fg;
+    background-color: alpha(@wal_bg, 0.94);
+    background-image: none;
+    border: 2px solid @wal_4;
+    border-radius: 12px;
+}
+#outer-box { padding: 12px; background-color: transparent; }
+#inner-box, #scroll, #entry, #text { background-color: transparent; background-image: none; }
+#input {
+    color: @wal_fg;
+    background-color: @wal_bg;
+    border: 1px solid @wal_8;
+    border-radius: 8px;
+    padding: 8px;
+    margin-bottom: 10px;
+}
+#entry { padding: 10px; border-radius: 6px; }
+#entry:selected { background-color: @wal_4; }
+#text:selected { color: @wal_bg; }

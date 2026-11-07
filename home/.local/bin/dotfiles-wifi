@@ -1,0 +1,107 @@
+#!/usr/bin/env python3
+"""Wayland Wi-Fi picker using NetworkManager's cached scan results."""
+import fcntl
+import os
+from pathlib import Path
+import subprocess
+import sys
+
+from dotfiles_menu import menu
+
+
+def dialog(message):
+    menu([message], "Wi-Fi — information")
+
+
+def fields(line):
+    # nmcli escapes ':' and '\\' in terse output, including in SSIDs.
+    result, word, escaped = [], [], False
+    for char in line:
+        if escaped:
+            word.append(char)
+            escaped = False
+        elif char == "\\":
+            escaped = True
+        elif char == ":":
+            result.append("".join(word))
+            word = []
+        else:
+            word.append(char)
+    result.append("".join(word))
+    return result
+
+
+def scan_networks(refresh=False):
+    scan = subprocess.run(
+        ["nmcli", "-t", "--escape", "yes", "-f", "IN-USE,SIGNAL,SECURITY,SSID",
+         "device", "wifi", "list", "--rescan", "yes" if refresh else "no"],
+        capture_output=True, text=True, timeout=20,
+    )
+    if scan.returncode:
+        raise RuntimeError(scan.stderr.strip() or "Scan Wi-Fi impossible")
+    networks = {}
+    for line in scan.stdout.splitlines():
+        active, signal, security, ssid = fields(line)
+        if not ssid:
+            continue
+        previous = networks.get(ssid, (False, 0, security))
+        networks[ssid] = (active == "*" or previous[0], max(int(signal), previous[1]), security)
+    return networks
+
+
+def main():
+    if len(sys.argv) >= 3 and sys.argv[1] == "--connect":
+        command = ["nmcli", "--ask", "device", "wifi", "connect", sys.argv[2]]
+        if len(sys.argv) == 4 and sys.argv[3] == "hidden":
+            command.extend(["hidden", "yes"])
+        result = subprocess.run(command, check=False)
+        if result.returncode:
+            input("Échec de connexion. Entrée pour fermer…")
+        return result.returncode
+
+    # Repeated double-clicks must not open competing menus.
+    state = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "dotfiles"
+    state.mkdir(parents=True, exist_ok=True)
+    with (state / "wifi-menu.lock").open("w") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return 0
+        refresh = False
+        while True:
+            try:
+                networks = scan_networks(refresh)
+            except (RuntimeError, subprocess.TimeoutExpired) as error:
+                dialog(str(error))
+                return 1
+            names = sorted(networks, key=lambda s: (not networks[s][0], -networks[s][1], s))
+            labels = [f"{'●' if networks[s][0] else '○'} {s}  ·  {networks[s][1]}%  ·  {networks[s][2] or 'ouvert'}" for s in names]
+            refresh_label, hidden_label = "↻ Actualiser les réseaux", "Réseau masqué…"
+            selected = menu(labels + [refresh_label, hidden_label], "Wi-Fi — choisir un réseau")
+            if selected is None:
+                return 0
+            if selected == refresh_label:
+                refresh = True
+                continue
+            hidden = selected == hidden_label
+            if hidden:
+                ssid = menu([], "Nom du réseau masqué", free_text=True)
+                if not ssid:
+                    return 0
+            elif selected in labels:
+                ssid = names[labels.index(selected)]
+            else:
+                return 0
+            break
+
+    # NetworkManager requests credentials inside the native Wayland terminal.
+    command = ["alacritty", "--class", "dotfiles-wifi", "--title", "Connexion Wi-Fi",
+               "-o", "window.dimensions.columns=80", "-o", "window.dimensions.lines=24",
+               "-e", sys.executable, __file__, "--connect", ssid]
+    if hidden:
+        command.append("hidden")
+    return subprocess.run(command, check=False).returncode
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,17 @@
+# Paquets de référence relevés sur le poste, 2026-11-02
+alacritty	0.15.1-3
+blueman	2.4.4-1
+bluez	5.82-1.1
+brightnessctl	0.5.1-3.1
+fish	4.0.2-1
+hyprland	0.55.2+ds-1~bpo13+1
+hyprlock	0.9.6-1~bpo13+1
+kitty	0.41.1-2+deb13u2
+neovim	0.10.4-8
+network-manager	1.52.1-1
+rofi	1.7.5-0.1+b2
+sway-notification-center	0.11.0-1
+swaybg	1.2.1-1
+wireplumber	0.5.8-2
+# Waybar cible : paquet Debian (0.12.0-1 lors de la validation)
+# Wofi: Debian 1.4.1

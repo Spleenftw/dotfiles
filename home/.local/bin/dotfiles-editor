@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+set -euo pipefail
+if command -v code >/dev/null; then exec code "$@"; fi
+exec alacritty -e nvim "$@"

@@ -1,0 +1,75 @@
+#!/usr/bin/env python3
+"""Export a validated pywal palette for GTK CSS and Rofi, then reload Waybar."""
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
+
+
+def load_palette(source):
+    data = json.loads(source.read_text())
+    colors = {'bg': data['special']['background'], 'fg': data['special']['foreground']}
+    colors.update({str(i): data['colors'][f'color{i}'] for i in range(16)})
+    if not all(isinstance(c, str) and re.fullmatch(r'#[0-9a-fA-F]{6}', c) for c in colors.values()):
+        raise ValueError('La palette doit contenir des couleurs hexadécimales RGB.')
+    return colors
+
+
+def atomic_write(path, content):
+    with tempfile.NamedTemporaryFile('w', dir=path.parent, delete=False) as stream:
+        temporary = Path(stream.name)
+        stream.write(content)
+    os.replace(temporary, path)
+
+
+def main():
+    cache = Path(os.environ.get('PYWAL_CACHE_DIR') or Path(os.environ.get('XDG_CACHE_HOME', Path.home()/'.cache'))/'wal')
+    source = cache/'colors.json'
+    if not source.exists():
+        source = Path(__file__).resolve().parents[2]/'.config/dotfiles/default-palette.json'
+    colors = load_palette(source)
+    output = Path.home()/'.config/dotfiles/generated'
+    output.mkdir(parents=True, exist_ok=True)
+    css = ''.join(f'@define-color wal_{key} {color};\n' for key, color in colors.items())
+    atomic_write(output/'colors.css', css)
+    atomic_write(output/'colors-hyprland.conf',
+                 '$background = rgb('+colors['bg'][1:]+')\n'
+                 '$foreground = rgb('+colors['fg'][1:]+')\n'+
+                 ''.join(f'$color{i} = rgb({colors[str(i)][1:]})\n' for i in range(16)))
+    names = ['black', 'red', 'green', 'yellow', 'blue', 'magenta', 'cyan', 'white']
+    alacritty = '[colors.primary]\nbackground = "'+colors['bg']+'"\nforeground = "'+colors['fg']+'"\n'
+    for section, offset in [('normal', 0), ('bright', 8)]:
+        alacritty += '\n[colors.'+section+']\n'
+        alacritty += ''.join(f'{name} = "{colors[str(i+offset)]}"\n' for i, name in enumerate(names))
+    atomic_write(output/'colors-alacritty.toml', alacritty)
+    atomic_write(output/'colors-kitty.conf',
+                 f"background {colors['bg']}\nforeground {colors['fg']}\ncursor {colors['fg']}\n"
+                 f"selection_foreground {colors['bg']}\nselection_background {colors['fg']}\n"
+                 f"url_color {colors['4']}\nactive_border_color {colors['4']}\ninactive_border_color {colors['8']}\n"
+                 f"active_tab_foreground {colors['bg']}\nactive_tab_background {colors['4']}\n"
+                 f"inactive_tab_foreground {colors['fg']}\ninactive_tab_background {colors['bg']}\n"+
+                 ''.join(f'color{i} {colors[str(i)]}\n' for i in range(16)))
+    # Wofi loads CSS as data: relative imports resolve against its working directory.
+    template = Path(__file__).resolve().parents[2]/'.config/wofi/wifi.css'
+    wofi = re.sub(r'^@import[^\n]*\n', '', template.read_text(), count=1)
+    atomic_write(output/'wofi.css', css+'\n'+wofi)
+    props = {'background': colors['bg']+'f2', 'background-alt': colors['bg'],
+             'foreground': colors['fg'], 'selected': colors['4'], 'active': colors['2'],
+             'urgent': colors['1'], 'bg': colors['bg']+'f2', 'bg-alt': colors['8'],
+             'fg': colors['fg'], 'fg-alt': colors['fg'], 'accent': colors['4'],
+             'selected-fg': colors['bg']}
+    atomic_write(output/'colors.rasi', '* {\n'+''.join(f'    {k}: {v};\n' for k,v in props.items())+'}\n')
+    if '--no-reload' not in sys.argv:
+        subprocess.run(['pkill', '-USR2', '-u', str(os.getuid()), '-x', 'waybar'], check=False)
+    print(f'Palette appliquée : {source}')
+
+
+if __name__ == '__main__':
+    try:
+        main()
+    except (OSError, KeyError, ValueError) as error:
+        print(f'Palette inchangée : {error}', file=sys.stderr)
+        sys.exit(1)

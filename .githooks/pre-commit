@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+set -euo pipefail
+ROOT=$(git rev-parse --show-toplevel)
+python3 "$ROOT/scripts/public-safety.py" --staged
+if command -v gitleaks >/dev/null; then
+  gitleaks git "$ROOT" --pre-commit --staged --redact --ignore-gitleaks-allow --no-banner
+fi

@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+set -u
+export SSH_AUTH_SOCK="$HOME/.bitwarden-ssh-agent.sock"
+export PATH="$HOME/.local/bin:$PATH"
+dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP SSH_AUTH_SOCK PATH
+if ! "$HOME/.local/bin/dotfiles-wallpaper" --restore; then
+  "$HOME/.local/bin/dotfiles-theme" --no-reload
+  swaybg -i "$HOME/.local/share/dotfiles/wallpaper.jpg" -m fill &
+fi
+/usr/bin/waybar &
+swaync &
+for agent in /usr/lib/x86_64-linux-gnu/libexec/polkit-kde-authentication-agent-1 /usr/lib/aarch64-linux-gnu/libexec/polkit-kde-authentication-agent-1 /usr/lib/polkit-kde-authentication-agent-1; do
+  if [[ -x $agent ]]; then "$agent" & break; fi
+done
+if command -v bitwarden >/dev/null; then bitwarden --autostart &
+elif [[ -x /opt/Bitwarden/bitwarden-app ]]; then /opt/Bitwarden/bitwarden-app --autostart &
+fi
+wait

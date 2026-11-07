@@ -1,0 +1,14 @@
+[window]
+opacity = 0.85
+blur = true
+decorations = "none"
+
+[window.padding]
+x = 10
+y = 10
+
+[general]
+import = ["~/.config/dotfiles/generated/colors-alacritty.toml"]
+
+[terminal]
+shell = "/usr/bin/fish"

@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+set -euo pipefail
+geometry=$(slurp) || exit 0
+pictures=$(xdg-user-dir PICTURES 2>/dev/null || printf '%s/Pictures' "$HOME")
+mkdir -p "$pictures/Screenshots"
+file="$pictures/Screenshots/Screenshot_$(date +%Y%m%d_%H%M%S_%N).png"
+grim -g "$geometry" "$file"
+wl-copy < "$file"

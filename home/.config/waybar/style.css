@@ -1,0 +1,218 @@
+/* Palette générée par dotfiles-theme à partir de pywal. */
+@import url("../dotfiles/generated/colors.css");
+
+@define-color base-bg alpha(@wal_bg, 0.8);
+@define-color base-bg-solid @wal_bg;
+@define-color base-fg @wal_fg;
+@define-color ws-bg transparent;
+@define-color ws-bg-active @base-bg;
+@define-color ws-bg-urgent @wal_1;
+@define-color ws-fg @wal_fg;
+@define-color ws-fg-active @wal_fg;
+@define-color ws-fg-urgent @wal_bg;
+@define-color mpris-border @wal_bg;
+@define-color cpu-fg @wal_6;
+@define-color mem-fg @wal_5;
+@define-color clock-fg @wal_4;
+@define-color clock-simple-fg @wal_4;
+@define-color window-fg @wal_fg;
+@define-color audio-fg @wal_6;
+@define-color audio-muted-fg @wal_8;
+@define-color tray-fg @wal_2;
+@define-color bluetooth-fg @wal_4;
+@define-color battery-fg @wal_3;
+@define-color logo-fg @wal_4;
+@define-color cava-fg @wal_2;
+@define-color power-fg @wal_1;
+@define-color tailscale-fg @wal_2;
+@define-color backlight-fg @wal_3;
+@define-color tooltip-bg @wal_bg;
+@define-color tooltip-border @wal_4;
+@define-color sep-fg @wal_8;
+
+/* ===========================
+ *  Global
+ * =========================== */
+
+window#waybar,
+window#waybar * {
+  min-height: 0;
+  min-width: 0;
+  font-family: Lexend, "JetBrainsMono NFP", monospace;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+window#waybar {
+  background-color: transparent;
+  transition-property: background-color;
+  transition-duration: 0.5s;
+}
+
+/* ===========================
+ *  Modules génériques
+ * =========================== */
+
+#clock,
+#pulseaudio,
+#tray,
+#bluetooth,
+#battery,
+#backlight,
+#custom-logo,
+#custom-tailscale,
+#custom-power,
+#custom-spotify,
+#custom-cava,
+#custom-notification,
+#custom-launcher,
+#cpu,
+#network,
+#memory,
+#window {
+  padding: 0.3rem 0.6rem;
+  margin: 0.4rem 0.25rem;
+  border-radius: 6px;
+  background-color: @base-bg;
+}
+
+/* ===========================
+ *  Workspaces
+ * =========================== */
+
+#workspaces button {
+  padding: 0.3rem 0.6rem;
+  margin: 0.4rem 0.25rem;
+  border-radius: 6px;
+  background-color: @ws-bg;
+  color: @ws-fg;
+}
+
+#workspaces button:hover {
+  color: @base-bg-solid;
+  background-color: @base-fg;
+}
+
+#workspaces button.active {
+  background-color: @ws-bg-active;
+  color: @ws-fg-active;
+}
+
+#workspaces button.urgent {
+  background-color: @ws-bg-urgent;
+  color: @ws-fg-urgent;
+}
+
+/* ===========================
+ *  MPRIS
+ * =========================== */
+
+#mpris {
+  padding: 0.3rem 0.6rem;
+  margin: 0.4rem 0.25rem;
+  border-radius: 6px;
+  background-color: @base-bg;
+}
+
+#mpris.playing {
+  color: @wal_2;
+}
+
+#mpris.paused {
+  color: @wal_8;
+}
+
+/* ===========================
+ *  États & couleurs modules
+ * =========================== */
+
+#cpu {
+  color: @cpu-fg;
+}
+
+#memory {
+  color: @mem-fg;
+}
+
+#clock {
+  color: @clock-fg;
+}
+
+#clock.simpleclock {
+  color: @clock-simple-fg;
+}
+
+#window {
+  color: @window-fg;
+}
+
+#pulseaudio {
+  color: @audio-fg;
+}
+
+#pulseaudio.muted {
+  color: @audio-muted-fg;
+}
+
+#tray {
+  color: @tray-fg;
+}
+
+#bluetooth {
+  color: @bluetooth-fg;
+}
+
+#battery {
+  color: @battery-fg;
+}
+
+#backlight {
+  color: @backlight-fg;
+}
+
+#custom-launcher {
+  color: @wal_4;
+}
+
+#custom-logo {
+  color: @logo-fg;
+}
+
+#custom-cava {
+  color: @cava-fg;
+}
+
+#custom-power {
+  color: @power-fg;
+}
+
+#custom-tailscale {
+  color: @tailscale-fg;
+}
+
+#custom-tailscale.down,
+#custom-tailscale.pending {
+  color: @audio-muted-fg;
+}
+
+/* ===========================
+ *  Divers
+ * =========================== */
+
+#custom-sep {
+  padding: 0;
+  color: @sep-fg;
+}
+
+window#waybar.empty #window {
+  background-color: transparent;
+}
+
+/* ===========================
+ *  Tooltips
+ * =========================== */
+
+tooltip {
+  background-color: @tooltip-bg;
+  border: 2px solid @tooltip-border;
+}

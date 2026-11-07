@@ -1,0 +1,190 @@
+#!/usr/bin/env python3
+"""Native Wayland Bluetooth picker. Devices and settings stay in BlueZ."""
+import fcntl
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import time
+
+import dbus
+from dotfiles_menu import menu
+
+ADAPTER = "org.bluez.Adapter1"
+DEVICE = "org.bluez.Device1"
+PROPERTIES = "org.freedesktop.DBus.Properties"
+
+
+def message(text):
+    menu([text], "Bluetooth — information")
+
+
+def objects(bus):
+    return dbus.Interface(bus.get_object("org.bluez", "/"),
+                          "org.freedesktop.DBus.ObjectManager").GetManagedObjects()
+
+
+def interface(bus, path, name):
+    return dbus.Interface(bus.get_object("org.bluez", path), name)
+
+
+def radio_block(path):
+    """Read the rfkill state of this controller, without requiring root."""
+    controller = path.rsplit("/", 1)[-1]
+    soft = hard = False
+    for entry in Path("/sys/class/rfkill").glob("rfkill*"):
+        try:
+            if controller not in entry.resolve().parts or (entry / "type").read_text().strip() != "bluetooth":
+                continue
+            soft |= (entry / "soft").read_text().strip() == "1"
+            hard |= (entry / "hard").read_text().strip() == "1"
+        except OSError:
+            continue
+    return soft, hard
+
+
+def unblock_radio(bus, path):
+    # Blueman's PolicyKit helper clears the software block without sudo.
+    mechanism = dbus.Interface(bus.get_object("org.blueman.Mechanism", "/org/blueman/mechanism"),
+                               "org.blueman.Mechanism")
+    mechanism.SetRfkillState(dbus.Boolean(True), timeout=30)
+    deadline = time.monotonic() + 2
+    while radio_block(path)[0]:
+        if time.monotonic() >= deadline:
+            raise RuntimeError("Le blocage logiciel Bluetooth n’a pas pu être levé.")
+        time.sleep(0.05)
+
+
+def apply_power(properties, enabled):
+    # Unblocking rfkill can already trigger BlueZ's automatic power-on.
+    deadline = time.monotonic() + 3
+    while True:
+        if bool(properties.Get(ADAPTER, "Powered")) == enabled:
+            return
+        try:
+            properties.Set(ADAPTER, "Powered", dbus.Boolean(enabled))
+            return
+        except dbus.DBusException as error:
+            if error.get_dbus_name() not in ("org.bluez.Error.Busy", "org.bluez.Error.InProgress"):
+                raise
+            if time.monotonic() >= deadline:
+                raise
+            time.sleep(0.1)
+
+
+def set_power(bus, path, enabled):
+    properties = interface(bus, path, PROPERTIES)
+    unblocked = False
+    if enabled:
+        soft, hard = radio_block(path)
+        if hard:
+            raise RuntimeError("Bluetooth bloqué matériellement : vérifier la touche radio ou le BIOS.")
+        if soft:
+            unblock_radio(bus, path)
+            unblocked = True
+    try:
+        apply_power(properties, enabled)
+    except dbus.DBusException as error:
+        # Some BlueZ versions report generic Failed rather than Blocked.
+        soft, hard = radio_block(path)
+        if not enabled or unblocked or hard or not (soft or "Blocked" in str(error)):
+            raise
+        unblock_radio(bus, path)
+        apply_power(properties, True)
+
+
+def pair(address):
+    if not re.fullmatch(r"(?:[0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}", address):
+        return 2
+    print("Confirmer le code d’association si demandé. Ctrl+C pour annuler.", flush=True)
+    result = subprocess.run(["bluetoothctl", "--agent", "KeyboardDisplay", "--timeout", "90",
+                             "pair", address], check=False)
+    if result.returncode == 0:
+        result = subprocess.run(["bluetoothctl", "--timeout", "30", "connect", address], check=False)
+    if result.returncode:
+        input("Échec de l’association ou de la connexion. Entrée pour fermer…")
+    return result.returncode
+
+
+def device_action(bus, path, properties):
+    name = str(properties.get("Alias", properties["Address"]))
+    connected, paired = bool(properties.get("Connected")), bool(properties.get("Paired"))
+    action = "Déconnecter" if connected else "Connecter" if paired else "Associer et connecter"
+    selected = menu([action, "Retour"], "Bluetooth — " + name)
+    if selected != action:
+        return
+    device = interface(bus, path, DEVICE)
+    if connected:
+        device.Disconnect(timeout=20)
+    elif paired:
+        device.Connect(timeout=30)
+    else:
+        subprocess.Popen(["alacritty", "--class", "dotfiles-bluetooth", "--title", "Association Bluetooth",
+                          "-o", "window.dimensions.columns=80", "-o", "window.dimensions.lines=24",
+                          "-e", sys.executable, __file__, "--pair", str(properties["Address"])],
+                         start_new_session=True)
+
+
+def main():
+    if len(sys.argv) == 3 and sys.argv[1] == "--pair":
+        return pair(sys.argv[2])
+    state = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "dotfiles"
+    state.mkdir(parents=True, exist_ok=True)
+    with (state / "bluetooth-menu.lock").open("w") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return 0
+        try:
+            bus = dbus.SystemBus()
+            while True:
+                data = objects(bus)
+                adapters = sorted(p for p, props in data.items() if ADAPTER in props)
+                if not adapters:
+                    message("Aucun contrôleur Bluetooth disponible.")
+                    return 0
+                # Prefer the active controller, falling back to the first adapter.
+                adapter = next((p for p in adapters if data[p][ADAPTER].get("Powered")), adapters[0])
+                powered = bool(data[adapter][ADAPTER].get("Powered"))
+                devices = [(p, props[DEVICE]) for p, props in data.items()
+                           if DEVICE in props and str(props[DEVICE].get("Adapter")) == adapter]
+                devices.sort(key=lambda item: (not item[1].get("Connected"),
+                                              not item[1].get("Paired"), str(item[1].get("Alias", ""))))
+                labels = []
+                for path, props in devices:
+                    status = "connecté" if props.get("Connected") else "associé" if props.get("Paired") else "détecté"
+                    labels.append(f"{props.get('Alias', props['Address'])} · {status} · {props['Address']}")
+                power_label = "Désactiver le Bluetooth" if powered else "Activer le Bluetooth"
+                scan_label = "Rechercher des appareils (5 s)"
+                rows = (labels + [scan_label] if powered else []) + [power_label, "Paramètres avancés"]
+                selected = menu(rows, "Bluetooth" if powered else "Bluetooth — désactivé")
+                if selected is None:
+                    return 0
+                try:
+                    if selected == power_label:
+                        set_power(bus, adapter, not powered)
+                    elif selected == scan_label and powered:
+                        controller = interface(bus, adapter, ADAPTER)
+                        controller.StartDiscovery()
+                        try:
+                            time.sleep(5)
+                        finally:
+                            controller.StopDiscovery()
+                    elif selected == "Paramètres avancés":
+                        subprocess.Popen(["blueman-manager"], start_new_session=True)
+                        return 0
+                    elif powered and selected in labels:
+                        index = labels.index(selected)
+                        device_action(bus, *devices[index])
+                    else:
+                        return 0
+                except (dbus.DBusException, RuntimeError) as error:
+                    message(str(error))
+        except dbus.DBusException as error:
+            message("Bluetooth indisponible : " + str(error))
+            return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
