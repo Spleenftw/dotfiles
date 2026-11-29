@@ -27,6 +27,7 @@ swaybg
 sway-notification-center
 rofi
 wofi
+zenity
 grim
 slurp
 wl-clipboard

@@ -1,0 +1,395 @@
+#!/usr/bin/env python3
+"""Read Gotify messages and applications from a Waybar button."""
+from contextlib import closing
+from datetime import datetime
+import fcntl
+from hashlib import sha256
+from html import escape
+from http.client import HTTPException, HTTPSConnection
+import json
+import os
+from pathlib import Path
+import re
+import shlex
+import sqlite3
+import subprocess
+import sys
+import tempfile
+import textwrap
+from urllib.parse import urlsplit
+
+from dotfiles_menu import menu
+
+
+CONFIG = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "waybar-gotify"
+ACCOUNT = CONFIG / "account.json"
+CHANNELS = "☰  Canaux…"
+ALL = "Toutes les notifications"
+OLDER = "↓  Plus anciennes"
+EMPTY = "Aucune notification"
+BELL = ""
+
+
+class TokenRejected(RuntimeError):
+    pass
+
+
+class NotFound(RuntimeError):
+    pass
+
+
+def server_url(value):
+    url = urlsplit(value.strip())
+    if (url.scheme != "https" or not url.hostname or url.username is not None
+            or url.password is not None or url.query or url.fragment):
+        raise RuntimeError("Indiquer une adresse HTTPS pour le serveur Gotify.")
+    return url.geturl().rstrip("/")
+
+
+def read_account():
+    if not ACCOUNT.exists():
+        return {}
+    return json.loads(ACCOUNT.read_text())
+
+
+def save_account(account):
+    with tempfile.NamedTemporaryFile(mode="w", dir=CONFIG, delete=False) as stream:
+        json.dump(account, stream)
+    os.replace(stream.name, ACCOUNT)
+
+
+def get(account, path):
+    url = urlsplit(server_url(account["server"]))
+    # HTTPSConnection sends one request and never forwards the key on a redirect.
+    with closing(HTTPSConnection(url.hostname, url.port, timeout=8)) as connection:
+        connection.request("GET", url.path.rstrip("/") + path,
+                           headers={"X-Gotify-Key": account["token"], "Accept": "application/json"})
+        response = connection.getresponse()
+        if response.status in (401, 403):
+            raise TokenRejected("Accès refusé. Vérifier le jeton dans Clients sur le serveur Gotify.")
+        if response.status == 404:
+            raise NotFound("Cette ressource Gotify est introuvable.")
+        if response.status != 200:
+            raise RuntimeError(f"Le serveur Gotify a répondu HTTP {response.status}.")
+        return json.load(response)
+
+
+def messages(account, channel=None, since=0, limit=30):
+    path = "/message" if channel is None else f"/application/{channel}/message"
+    data = get(account, f"{path}?limit={limit}&since={since}")
+    paging = data["paging"]
+    next_id = paging["since"] if paging.get("next") else 0
+    return data["messages"], next_id
+
+
+def entry(prompt, secret=False):
+    command = ["zenity", "--entry", "--title=Gotify", "--text", prompt]
+    if secret:
+        command.append("--hide-text")
+    result = subprocess.run(command, capture_output=True, text=True)
+    return result.stdout.strip() if result.returncode == 0 else ""
+
+
+def configure(account):
+    address = account.get("server") or entry("Adresse HTTPS du serveur Gotify")
+    if not address:
+        return None
+    server = server_url(address)
+    token = entry(f"{server}\nDans Gotify, ouvrir Clients et créer un client Waybar.\n"
+                  "Coller son jeton client ici.", secret=True)
+    if not token:
+        return None
+    if not token.isascii() or not token.isprintable() or any(c.isspace() for c in token):
+        raise RuntimeError("Le jeton doit tenir sur une seule ligne, sans espaces.")
+    candidate = {"server": server, "token": token, "seen": 0}
+    messages(candidate, limit=1)
+    save_account(candidate)
+    return candidate
+
+
+def profile_key(account):
+    return sha256((account["server"] + "\0" + account["token"]).encode()).hexdigest()
+
+
+def toast_db():
+    db = sqlite3.connect(CONFIG / "toasts.sqlite3", timeout=5)
+    db.execute("""CREATE TABLE IF NOT EXISTS channels (
+        profile TEXT, id INTEGER, name TEXT, cursor INTEGER,
+        PRIMARY KEY (profile, id))""")
+    return db
+
+
+def toast_channels(account):
+    if not (CONFIG / "toasts.sqlite3").exists():
+        return {}
+    with closing(toast_db()) as db:
+        return {key: (name, cursor) for key, name, cursor in db.execute(
+            "SELECT id, name, cursor FROM channels WHERE profile=?", (profile_key(account),))}
+
+
+def set_toasts(account, channel, name, enabled):
+    key = profile_key(account)
+    with closing(toast_db()) as db, db:
+        if enabled:
+            latest, _ = messages(account, limit=1)
+            cursor = latest[0]["id"] if latest else 0
+            db.execute("INSERT OR IGNORE INTO channels VALUES (?, ?, ?, ?)",
+                       (key, channel, name, cursor))
+        else:
+            db.execute("DELETE FROM channels WHERE profile=? AND id=?", (key, channel))
+
+
+def notify_channel(name, batch, has_more):
+    import dbus
+    latest = batch[0]
+    title = single_line(latest.get("title") or name)
+    body = latest["message"].strip()
+    if len(batch) > 1:
+        count = f"{len(batch)}+" if has_more else str(len(batch))
+        title = f"{name} · {count} nouvelles notifications"
+        body = single_line(latest.get("title") or body)
+    elif title != name:
+        title = f"{name} · {title}"
+    try:
+        service = dbus.SessionBus().get_object("org.freedesktop.Notifications",
+                                               "/org/freedesktop/Notifications")
+        return service.Notify("Gotify", dbus.UInt32(0), "preferences-system-notifications",
+                              title[:140], escape(body[:280]), dbus.Array([], signature="s"),
+                              {"urgency": dbus.Byte(1)}, 6500,
+                              dbus_interface="org.freedesktop.Notifications", timeout=4)
+    except dbus.DBusException as error:
+        raise RuntimeError("Le service de notifications du bureau est indisponible.") from error
+
+
+def deliver_toasts(account, newest):
+    # Each enabled channel has its own cursor, independent of opening the inbox.
+    success = True
+    for channel, (name, cursor) in toast_channels(account).items():
+        if newest <= cursor:
+            continue
+        try:
+            page, _ = messages(account, channel, since=newest + 1, limit=7)
+            fresh = [item for item in page if item["id"] > cursor]
+            with closing(toast_db()) as db, db:
+                # Recheck under the write lock before delivering. Roll back on failure.
+                changed = db.execute("""UPDATE channels SET cursor=?
+                    WHERE profile=? AND id=? AND cursor=?""",
+                    (newest, profile_key(account), channel, cursor)).rowcount
+                if changed and fresh:
+                    notify_channel(name, fresh[:6], len(fresh) > 6)
+        except NotFound:
+            set_toasts(account, channel, name, False)
+        except (OSError, HTTPException, RuntimeError, sqlite3.Error):
+            success = False
+    return success
+
+
+def status(account):
+    if not account.get("token"):
+        return BELL, "setup", "Gotify · Cliquer pour connecter le compte"
+    latest, _ = messages(account, limit=1)
+    newest = latest[0]["id"] if latest else 0
+    hint = "Clic gauche · Notifications\nClic droit · Canaux"
+    if newest and not deliver_toasts(account, newest):
+        hint += "\nÉchec des pop-ups · nouvel essai au prochain relevé"
+    if newest > account.get("seen", 0):
+        return BELL + " •", "new", "Nouvelles notifications Gotify\n" + hint
+    return BELL, "online", "Gotify\n" + hint
+
+
+def single_line(text):
+    return " ".join(text.replace("\x00", "").split())
+
+
+def local_time(message):
+    return datetime.fromisoformat(message["date"]).astimezone().strftime("%d/%m/%Y %H:%M")
+
+
+BACK = "←  Retour"
+ENABLE = "Activer les pop-ups pour ce canal"
+DISABLE = "Désactiver les pop-ups pour ce canal"
+ROFI_THEME = """
+mainbox { children: [ inputbar, message, listview ]; }
+listview { columns: 1; lines: 9; fixed-height: false; }
+message { padding: 12px 15px 0; }
+textbox { text-color: @fg; }
+element { padding: 6px 10px; }
+"""
+
+
+def open_list(account, channel, since=0):
+    items, next_id = messages(account, channel, since)
+    if channel is None and not since and items and items[0]["id"] > account.get("seen", 0):
+        account["seen"] = items[0]["id"]
+        save_account(account)
+    return {"view": "list", "channel": channel, "items": items, "next": next_id}
+
+
+def body_pages(body):
+    # The Rofi message widget wraps text but cannot scroll independently.
+    wrapper = textwrap.TextWrapper(width=58, replace_whitespace=False, drop_whitespace=False)
+    lines = [line for paragraph in body.splitlines() for line in (wrapper.wrap(paragraph) or [""])]
+    return ["\n".join(lines[i:i + 8]) for i in range(0, len(lines), 8)] or [""]
+
+
+def toast_action(channel, enabled):
+    return (DISABLE, f"mute:{channel}") if channel in enabled else (ENABLE, f"enable:{channel}")
+
+
+def render_screen(account, state):
+    stack = state["stack"]
+    screen = stack[-1]
+    apps = state["apps"]
+    enabled = toast_channels(account)
+    rows = []
+    description = ""
+    if screen["view"] == "channels":
+        prompt = "Gotify · Canaux"
+        rows.append((ALL, "all"))
+        for key, name in sorted(apps.items(), key=lambda pair: pair[1].casefold()):
+            marker = "  ·  pop-ups activés" if int(key) in enabled else ""
+            rows.append((f"{name}  ·  #{key}{marker}", f"channel:{key}"))
+    elif screen["view"] == "list":
+        channel = screen["channel"]
+        prompt = "Gotify · " + apps.get(str(channel), ALL)
+        if channel is not None:
+            rows.append(toast_action(channel, enabled))
+        if len(stack) == 1 or stack[-2]["view"] != "channels":
+            rows.append((CHANNELS, "channels"))
+        for index, item in enumerate(screen["items"]):
+            title = single_line(item.get("title") or item["message"])[:100]
+            name = apps.get(str(item["appid"]), "Gotify")
+            rows.append((f"{local_time(item)}  ·  {name}  ·  {title}", f"message:{index}"))
+        if not screen["items"]:
+            description = EMPTY
+        if screen["next"]:
+            rows.append((OLDER, "older"))
+    else:
+        item = stack[-2]["items"][screen["index"]]
+        channel = item["appid"]
+        name = apps.get(str(channel), f"Application #{channel}")
+        pages = body_pages(item["message"])
+        part = screen["part"]
+        prompt = "Gotify"
+        title = item.get("title") or name
+        metadata = f"{name}  ·  {local_time(item)}"
+        if len(pages) > 1:
+            metadata += f"  ·  {part + 1}/{len(pages)}"
+        description = f"<b>{escape(title)}</b>\n{escape(metadata)}\n\n{escape(pages[part])}"
+        rows.append((BACK, "back"))
+        if part + 1 < len(pages):
+            rows.append(("Suite du message  →", "forward"))
+        if part:
+            rows.append(("←  Page précédente", "previous"))
+        rows.append(toast_action(channel, enabled))
+    if len(stack) > 1 and screen["view"] != "detail":
+        rows.append((BACK, "back"))
+    emit_screen(prompt, description, rows, screen.get("focus"))
+
+
+def emit_screen(prompt, description, rows, focus=None):
+    selection = next((index for index, (_, action) in enumerate(rows) if action == focus), 0)
+    # Only our headers/metadata may contain Rofi control bytes.
+    clean = re.compile(r"[\x00-\x08\x0b-\x1f\x7f]")
+    for key, value in (("prompt", single_line(prompt)), ("message", description.replace("\n", "&#10;")),
+                       ("no-custom", "true"), ("use-hot-keys", "true"),
+                       ("keep-selection", "true"), ("new-selection", str(selection))):
+        print("\0" + key + "\x1f" + clean.sub("", value))
+    for label, action in rows:
+        print(clean.sub("", single_line(label)) + "\0info\x1f" + action)
+
+
+def rofi_step(account, session):
+    state = json.loads(session.read_text())
+    stack = state["stack"]
+    screen = stack[-1]
+    event = os.environ.get("ROFI_RETV", "0")
+    action = os.environ.get("ROFI_INFO", "") if event == "1" else ""
+    if event == "10":
+        action = "back"
+    command, _, arg = action.partition(":")
+    if command == "back":
+        stack.pop()
+        if not stack:
+            return
+    elif command in ("enable", "mute"):
+        channel = int(arg)
+        set_toasts(account, channel, state["apps"].get(arg, f"Application #{channel}"), command == "enable")
+        screen["focus"] = ("mute:" if command == "enable" else "enable:") + arg
+    elif command in ("forward", "previous"):
+        screen["part"] += 1 if command == "forward" else -1
+        screen["focus"] = command
+    elif command in ("channels", "all", "channel", "older", "message"):
+        screen["focus"] = action
+        if command == "channels":
+            stack.append({"view": "channels"})
+        elif command == "message":
+            stack.append({"view": "detail", "index": int(arg), "part": 0})
+        elif command == "older":
+            stack.append(open_list(account, screen["channel"], screen["next"]))
+        else:
+            stack.append(open_list(account, int(arg) if command == "channel" else None))
+    render_screen(account, state)
+    session.write_text(json.dumps(state))
+
+
+def browse(account, pick_channel):
+    apps = {str(app["id"]): single_line(app["name"]) for app in get(account, "/application")}
+    first = {"view": "channels"} if pick_channel else open_list(account, None)
+    with tempfile.TemporaryDirectory(prefix="gotify-menu-", dir=os.environ.get("XDG_RUNTIME_DIR")) as folder:
+        session = Path(folder) / "menu.json"
+        session.write_text(json.dumps({"apps": apps, "stack": [first]}))
+        mode = "gotify:" + shlex.quote(str(Path(__file__).resolve())) + " rofi"
+        subprocess.run(["rofi", "-show", "gotify", "-modi", mode, "-theme-str", ROFI_THEME,
+                        "-no-show-icons", "-disable-history", "-kb-custom-1", "Escape,Alt+Left",
+                        "-kb-cancel", "Control+g,Control+bracketleft"],
+                       env={**os.environ, "GOTIFY_MENU_SESSION": str(session)})
+
+
+def interact(account, action):
+    CONFIG.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with (CONFIG / "menu.lock").open("a") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return
+        if not account.get("token"):
+            account = configure(account)
+        if account:
+            try:
+                browse(account, action == "channels")
+            except TokenRejected:
+                if menu(["Remplacer le jeton"], "Gotify · Accès refusé") == "Remplacer le jeton":
+                    account = configure(account)
+                    if account:
+                        browse(account, action == "channels")
+
+
+def main():
+    action = sys.argv[1] if len(sys.argv) >= 2 else ""
+    if action not in {"status", "inbox", "channels", "rofi"}:
+        sys.exit("Usage: dotfiles-gotify {status|inbox|channels}")
+    try:
+        account = read_account()
+        if action == "rofi":
+            rofi_step(account, Path(os.environ["GOTIFY_MENU_SESSION"]))
+            return
+        if action != "status":
+            interact(account, action)
+            return
+        label, css, hint = status(account)
+    except (OSError, HTTPException, sqlite3.Error, KeyError, TypeError, AttributeError, ValueError, RuntimeError) as error:
+        # Only our explicit API diagnostics are suitable for the bar or dialogs.
+        hint = str(error) if isinstance(error, RuntimeError) else "Vérifier la connexion et la configuration Gotify."
+        if action == "rofi":
+            emit_screen("Gotify", escape(hint), [(BACK, "refresh")])
+            return
+        if action != "status":
+            menu([hint], "Gotify · Erreur")
+            return
+        label, css = BELL + " !", "offline"
+    print(json.dumps({"text": label, "class": css, "tooltip": hint}))
+
+
+if __name__ == "__main__":
+    main()

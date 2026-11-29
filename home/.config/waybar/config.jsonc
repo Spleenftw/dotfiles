@@ -17,7 +17,8 @@
   "modules-center": [
 	  "clock",
 	  "clock#simpleclock",
-],
+	  "custom/gotify"
+  ],
   "modules-right": [
     "tray",
     "backlight",
@@ -64,6 +65,14 @@
   "clock#simpleclock": {
     "tooltip": false,
     "format": " {:%H:%M}"
+  },
+  "custom/gotify": {
+    "exec": "$HOME/.local/bin/dotfiles-gotify status",
+    "return-type": "json",
+    "format": "{}",
+    "interval": 30,
+    "on-click": "$HOME/.local/bin/dotfiles-gotify inbox",
+    "on-click-right": "$HOME/.local/bin/dotfiles-gotify channels"
   },
   "clock": {
     "format": " {:L%a %d %b}",

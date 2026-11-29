@@ -65,6 +65,7 @@ window#waybar {
 #custom-spotify,
 #custom-cava,
 #custom-notification,
+#custom-gotify,
 #custom-launcher,
 #cpu,
 #network,
@@ -140,6 +141,18 @@ window#waybar {
 
 #clock.simpleclock {
   color: @clock-simple-fg;
+}
+
+#custom-gotify {
+  color: @clock-fg;
+}
+
+#custom-gotify.new {
+  color: @wal_6;
+}
+
+#custom-gotify.offline {
+  color: @wal_8;
 }
 
 #window {

@@ -111,6 +111,12 @@ Le mode `--configs-only` nécessite les dépendances déjà installées, notamme
 
 Dans Waybar, le double-clic sur le réseau ou le Bluetooth ouvre le menu correspondant. Le clic droit ouvre l’éditeur de connexions ou Blueman.
 
+La cloche à droite de l’heure ouvre les notifications Gotify dans Rofi. Au premier clic, renseigner l’adresse HTTPS du serveur et un jeton créé dans **Clients**. Le jeton est enregistré dans `~/.config/waybar-gotify/account.json`, accessible au seul utilisateur.
+
+Choisir une notification pour la lire dans la même fenêtre. **Échap** ou **Retour** ramène à la ligne sélectionnée. **Plus anciennes** permet de remonter l’historique. La cloche affiche un point si de nouveaux messages sont arrivés depuis la dernière ouverture de la boîte de réception.
+
+Pour recevoir des alertes sur le bureau, faire un clic droit sur la cloche, choisir un canal puis **Activer les pop-ups pour ce canal**. Le même bouton permet de les désactiver. Chaque canal démarre en mode silencieux. Waybar vérifie les nouveaux messages toutes les 30 secondes, même quand le menu est fermé. Plusieurs messages d’un même canal reçus entre deux relevés sont regroupés dans une alerte.
+
 ## Fond d’écran et couleurs
 
 ```sh
