@@ -118,7 +118,7 @@ hl.bind("XF86MonBrightnessDown", hl.dsp.exec_cmd("brightnessctl set 5%-"))
 -------------------------
 ---- WORKSPACES ----------
 -------------------------
-local workspaceKeys = { "ampersand", "eacute", "quotedbl", "apostrophe" }
+local workspaceKeys = { "ampersand", "eacute", "quotedbl", "apostrophe", "parenleft", "minus" }
 for i, key in ipairs(workspaceKeys) do
     local ws = tostring(i)
     hl.bind(mainMod .. " + " .. key, hl.dsp.focus({ workspace = ws }))
