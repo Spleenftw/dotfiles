@@ -49,7 +49,13 @@ hl.animation({
 ---- AUTOSTART -------
 ---------------------
 hl.on("hyprland.start", function()
-    hl.exec_cmd('"' .. os.getenv("HOME") .. '/.local/bin/dotfiles-session"')
+    -- Fix: the path was missing its leading slash, so wal failed and swaybg never started.
+    hl.exec_cmd('"' .. os.getenv("HOME") .. '/.local/bin/dotfiles-wallpaper" --restore')
+    hl.exec_cmd("waybar")
+    hl.exec_cmd("swaync")
+    hl.exec_cmd("mailspring --background")
+    hl.exec_cmd("/opt/Bitwarden/bitwarden")
+    hl.exec_cmd("discord --start-minimized")
 end)
 
 -------------------------
@@ -59,8 +65,8 @@ end)
 -- Core / session
 hl.bind(mainMod .. " + RETURN", hl.dsp.exec_cmd(terminal))
 hl.bind(mainMod .. " + Q", hl.dsp.window.close())
-hl.bind(mainMod .. " + SHIFT + Q", hl.dsp.exit())
-hl.bind(mainMod .. " + CONTROL + R", hl.dsp.exec_cmd("hyprctl reload"))
+hl.bind(mainMod .. " + SHIFT + Q", hl.dsp.exit())          -- was modkey+Shift+q "quit awesome"
+hl.bind(mainMod .. " + CONTROL + R", hl.dsp.exec_cmd("hyprctl reload")) -- closest analog to "reload awesome"
 
 -- Window focus / swap (Tab cycles focus, Left/Right swap by index)
 hl.bind(mainMod .. " + TAB", hl.dsp.window.cycle_next())
@@ -90,21 +96,21 @@ hl.bind(mainMod .. " + CONTROL + N", function()
     end
 end)
 
--- Move focus to another monitor
+-- Move focus to another monitor (was modkey+o "move to screen" in awesome)
 hl.bind(mainMod .. " + O", hl.dsp.focus({ monitor = "+1" }))
 
 -- Launchers
-hl.bind(mainMod .. " + R", hl.dsp.exec_cmd("rofi -show run"))
+hl.bind(mainMod .. " + R", hl.dsp.exec_cmd('"' .. os.getenv("HOME") .. '/.local/bin/dotfiles-run"'))
 hl.bind(mainMod .. " + F", hl.dsp.exec_cmd(browser))
 hl.bind(mainMod .. " + W", hl.dsp.exec_cmd(menu))
-hl.bind(mainMod .. " + C", hl.dsp.exec_cmd('"' .. os.getenv("HOME") .. '/.local/bin/dotfiles-editor"'))
-hl.bind(mainMod .. " + N", hl.dsp.exec_cmd(terminal .. " --class nvim -e " .. editor))
+hl.bind(mainMod .. " + C", hl.dsp.exec_cmd("code"))
+hl.bind(mainMod .. " + N", hl.dsp.exec_cmd(terminal .. " --class nvim -e " .. editor .. " %F"))
 
 hl.bind(mainMod .. " + L", hl.dsp.exec_cmd("hyprlock"))
 
 -- Screenshot (grim + slurp + wl-copy, Wayland native)
 hl.bind(mainMod .. " + SHIFT + S",
-    hl.dsp.exec_cmd('"' .. os.getenv("HOME") .. '/.local/bin/dotfiles-screenshot"'))
+    hl.dsp.exec_cmd([[bash -c 'g=$(slurp) || exit; f=$HOME/Pictures/Screenshots/Screenshot_$(date +%y%m%d_%H%M%S).png; grim -g "$g" "$f" && wl-copy < "$f"']]))
 
 -- Volume
 hl.bind("XF86AudioRaiseVolume", hl.dsp.exec_cmd("amixer -q set Master 5%+"))
@@ -112,8 +118,8 @@ hl.bind("XF86AudioLowerVolume", hl.dsp.exec_cmd("amixer -q set Master 5%-"))
 hl.bind("XF86AudioMute", hl.dsp.exec_cmd("amixer -q set Master toggle"))
 
 -- Backlight
-hl.bind("XF86MonBrightnessUp", hl.dsp.exec_cmd("brightnessctl set 5%+"))
-hl.bind("XF86MonBrightnessDown", hl.dsp.exec_cmd("brightnessctl set 5%-"))
+hl.bind("XF86MonBrightnessUp", hl.dsp.exec_cmd("brightnessctl -d amdgpu_bl0 set 5%+"))
+hl.bind("XF86MonBrightnessDown", hl.dsp.exec_cmd("brightnessctl -d amdgpu_bl0 set 5%-"))
 
 -------------------------
 ---- WORKSPACES ----------
@@ -143,6 +149,7 @@ hl.window_rule({
     center = true,
 })
 
+
 -- Confirmation des associations Bluetooth.
 hl.window_rule({
     name = "bluetooth-menu",
@@ -150,6 +157,7 @@ hl.window_rule({
     float = true,
     center = true,
 })
+
 
 -- Frosted menu backgrounds: preserve a readable tint over a blurred wallpaper.
 hl.config({
@@ -165,7 +173,3 @@ hl.layer_rule({
     ignore_alpha = 0.01,
 })
 
--- Overrides propres au PC, hors Git.
-local local_config = os.getenv("HOME") .. "/.config/hypr/local.lua"
-local f = io.open(local_config, "r")
-if f then f:close(); dofile(local_config) end
