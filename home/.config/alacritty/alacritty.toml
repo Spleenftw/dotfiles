@@ -12,3 +12,8 @@ import = ["~/.config/dotfiles/generated/colors-alacritty.toml"]
 
 [terminal]
 shell = "/usr/bin/fish"
+
+[[keyboard.bindings]]
+key = "Return"
+mods = "Shift"
+chars = "\u001B\r"

@@ -26,6 +26,7 @@ neovim
 swaybg
 sway-notification-center
 rofi
+suckless-tools
 wofi
 zenity
 grim

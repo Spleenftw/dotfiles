@@ -1,0 +1,7 @@
+#!/bin/sh
+# Compact binary launcher, using the current wallpaper palette.
+if [ -r "$HOME/.cache/wal/colors.sh" ]; then
+    . "$HOME/.cache/wal/colors.sh"
+fi
+export PATH="$HOME/.local/bin:$PATH"
+exec dmenu_run -b -nb "${color0:-#11121d}" -nf "${color15:-#ffffff}" -sb "${color1:-#18cbef}" -sf "${color15:-#ffffff}"

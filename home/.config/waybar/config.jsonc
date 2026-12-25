@@ -8,19 +8,19 @@
   "passthrough": false,
   "fixed-center": true,
   "modules-left": [
+	  "custom/gotify",
 	  "hyprland/workspaces",
           "custom/tailscale",
 	  "cpu",
 	  "memory",
-	  "hyprland/window"
+    	  "tray",
   ],
   "modules-center": [
 	  "clock",
 	  "clock#simpleclock",
-	  "custom/gotify"
   ],
   "modules-right": [
-    "tray",
+    //"tray",
     "backlight",
     "pulseaudio",
     "network",
@@ -141,6 +141,7 @@
   "network": {
   "tooltip-format-wifi": "{essid} ({signalStrength}%)\n{ipaddr}\nDouble-clic : choisir un réseau Wi-Fi",
   "on-double-click": "$HOME/.local/bin/dotfiles-wifi",
+  "interface": "wlp1s0",
   "format": "{ifname}",
   "format-wifi": "\uf1eb {essid}",
   "max-length": 50,
@@ -176,10 +177,11 @@
       "format-icons": ["\uf244", "\uf243", "\uf242", "\uf241", "\uf240"]
 	},
 	"backlight": {
+  "device": "amdgpu_bl0",
   "format": "{icon}\u2002{percent}%",
   "format-icons": ["\udb80\udcde", "\udb80\udcdf", "\udb80\udce0"],
   "scroll-step": 5,
-  "on-scroll-up": "brightnessctl set 5%+",
-  "on-scroll-down": "brightnessctl set 5%-"
+  "on-scroll-up": "brightnessctl -d amdgpu_bl0 set 5%+",
+  "on-scroll-down": "brightnessctl -d amdgpu_bl0 set 5%-"
 }
 }

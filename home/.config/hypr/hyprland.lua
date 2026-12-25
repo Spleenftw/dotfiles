@@ -141,6 +141,18 @@ hl.window_rule({
     center = true,
 })
 
+-- Bitwarden desktop : vient sur le workspace actif quand il demande un
+-- déverrouillage ou une autorisation SSH.
+hl.on("window.urgent", function(w)
+    if not w or not (w.class or ""):lower():find("bitwarden", 1, true) then return end
+
+    local ws = hl.get_active_workspace()
+    if not ws then return end
+
+    hl.dispatch(hl.dsp.window.move({ workspace = ws, window = w, follow = false }))
+    hl.dispatch(hl.dsp.focus({ window = w }))
+end)
+
 -- Sélecteur réseau dans une fenêtre flottante.
 hl.window_rule({
     name = "wifi-menu",
