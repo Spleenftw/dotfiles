@@ -53,6 +53,7 @@ hl.on("hyprland.start", function()
     hl.exec_cmd('"' .. os.getenv("HOME") .. '/.local/bin/dotfiles-wallpaper" --restore')
     hl.exec_cmd("waybar")
     hl.exec_cmd("swaync")
+    hl.exec_cmd("hypridle")
     hl.exec_cmd("mailspring --background")
     hl.exec_cmd("/opt/Bitwarden/bitwarden")
     hl.exec_cmd("discord --start-minimized")
@@ -107,6 +108,9 @@ hl.bind(mainMod .. " + C", hl.dsp.exec_cmd("code"))
 hl.bind(mainMod .. " + N", hl.dsp.exec_cmd(terminal .. " --class nvim -e " .. editor .. " %F"))
 
 hl.bind(mainMod .. " + L", hl.dsp.exec_cmd("hyprlock"))
+
+-- Notification center (swaync)
+hl.bind(mainMod .. " + SHIFT + N", hl.dsp.exec_cmd("swaync-client -t -sw"))
 
 -- Screenshot (grim + slurp + wl-copy, Wayland native)
 hl.bind(mainMod .. " + SHIFT + S",
