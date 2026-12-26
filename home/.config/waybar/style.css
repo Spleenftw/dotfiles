@@ -25,6 +25,7 @@
 @define-color cava-fg @wal_2;
 @define-color power-fg @wal_1;
 @define-color tailscale-fg @wal_2;
+@define-color wireguard-fg @wal_2;
 @define-color backlight-fg @wal_3;
 @define-color tooltip-bg @wal_bg;
 @define-color tooltip-border @wal_4;
@@ -61,6 +62,7 @@ window#waybar {
 #backlight,
 #custom-logo,
 #custom-tailscale,
+#custom-wireguard,
 #custom-power,
 #custom-spotify,
 #custom-cava,
@@ -205,6 +207,15 @@ window#waybar {
 
 #custom-tailscale.down,
 #custom-tailscale.pending {
+  color: @audio-muted-fg;
+}
+
+#custom-wireguard {
+  color: @wireguard-fg;
+}
+
+#custom-wireguard.down,
+#custom-wireguard.pending {
   color: @audio-muted-fg;
 }
 
