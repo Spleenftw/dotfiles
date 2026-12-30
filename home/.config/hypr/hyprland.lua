@@ -54,6 +54,8 @@ hl.on("hyprland.start", function()
     hl.exec_cmd("waybar")
     hl.exec_cmd("swaync")
     hl.exec_cmd("hypridle")
+    -- Agent polkit : fenêtres de mot de passe administrateur.
+    hl.exec_cmd('for a in /usr/lib/*/libexec/polkit-kde-authentication-agent-1 /usr/lib/polkit-kde-authentication-agent-1 /usr/bin/lxpolkit; do [ -x "$a" ] && exec "$a"; done')
     hl.exec_cmd("mailspring --background")
     hl.exec_cmd("/opt/Bitwarden/bitwarden")
     hl.exec_cmd("discord --start-minimized")
@@ -104,7 +106,7 @@ hl.bind(mainMod .. " + O", hl.dsp.focus({ monitor = "+1" }))
 hl.bind(mainMod .. " + R", hl.dsp.exec_cmd('"' .. os.getenv("HOME") .. '/.local/bin/dotfiles-run"'))
 hl.bind(mainMod .. " + F", hl.dsp.exec_cmd(browser))
 hl.bind(mainMod .. " + W", hl.dsp.exec_cmd(menu))
-hl.bind(mainMod .. " + C", hl.dsp.exec_cmd("code"))
+hl.bind(mainMod .. " + C", hl.dsp.exec_cmd("command -v code >/dev/null && exec code; exec " .. terminal .. " -e " .. editor))
 hl.bind(mainMod .. " + N", hl.dsp.exec_cmd(terminal .. " --class nvim -e " .. editor .. " %F"))
 
 hl.bind(mainMod .. " + L", hl.dsp.exec_cmd("hyprlock"))
@@ -114,7 +116,7 @@ hl.bind(mainMod .. " + SHIFT + N", hl.dsp.exec_cmd("swaync-client -t -sw"))
 
 -- Screenshot (grim + slurp + wl-copy, Wayland native)
 hl.bind(mainMod .. " + SHIFT + S",
-    hl.dsp.exec_cmd([[bash -c 'g=$(slurp) || exit; f=$HOME/Pictures/Screenshots/Screenshot_$(date +%y%m%d_%H%M%S).png; grim -g "$g" "$f" && wl-copy < "$f"']]))
+    hl.dsp.exec_cmd([[bash -c 'g=$(slurp) || exit; f=$HOME/Pictures/Screenshots/Screenshot_$(date +%y%m%d_%H%M%S).png; mkdir -p "${f%/*}"; grim -g "$g" "$f" && wl-copy < "$f"']]))
 
 -- Volume
 hl.bind("XF86AudioRaiseVolume", hl.dsp.exec_cmd("amixer -q set Master 5%+"))
@@ -122,8 +124,8 @@ hl.bind("XF86AudioLowerVolume", hl.dsp.exec_cmd("amixer -q set Master 5%-"))
 hl.bind("XF86AudioMute", hl.dsp.exec_cmd("amixer -q set Master toggle"))
 
 -- Backlight
-hl.bind("XF86MonBrightnessUp", hl.dsp.exec_cmd("brightnessctl -d amdgpu_bl0 set 5%+"))
-hl.bind("XF86MonBrightnessDown", hl.dsp.exec_cmd("brightnessctl -d amdgpu_bl0 set 5%-"))
+hl.bind("XF86MonBrightnessUp", hl.dsp.exec_cmd("brightnessctl -c backlight set 5%+"))
+hl.bind("XF86MonBrightnessDown", hl.dsp.exec_cmd("brightnessctl -c backlight set 5%-"))
 
 -------------------------
 ---- WORKSPACES ----------
@@ -189,3 +191,10 @@ hl.layer_rule({
     ignore_alpha = 0.01,
 })
 
+-- Réglages propres à cette machine (facultatif, ignoré par Git).
+local localConfig = os.getenv("HOME") .. "/.config/hypr/local.lua"
+local localFile = io.open(localConfig, "r")
+if localFile then
+    localFile:close()
+    dofile(localConfig)
+end

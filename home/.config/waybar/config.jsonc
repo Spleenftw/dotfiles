@@ -142,7 +142,7 @@
   "network": {
   "tooltip-format-wifi": "{essid} ({signalStrength}%)\n{ipaddr}\nDouble-clic : choisir un réseau Wi-Fi",
   "on-double-click": "$HOME/.local/bin/dotfiles-wifi",
-  "interface": "wlp1s0",
+  "interface": "wl*",
   "format": "{ifname}",
   "format-wifi": "\uf1eb {essid}",
   "max-length": 50,
@@ -188,11 +188,10 @@
       "format-icons": ["\uf244", "\uf243", "\uf242", "\uf241", "\uf240"]
 	},
 	"backlight": {
-  "device": "amdgpu_bl0",
   "format": "{icon}\u2002{percent}%",
   "format-icons": ["\udb80\udcde", "\udb80\udcdf", "\udb80\udce0"],
   "scroll-step": 5,
-  "on-scroll-up": "brightnessctl -d amdgpu_bl0 set 5%+",
-  "on-scroll-down": "brightnessctl -d amdgpu_bl0 set 5%-"
+  "on-scroll-up": "brightnessctl -c backlight set 5%+",
+  "on-scroll-down": "brightnessctl -c backlight set 5%-"
 }
 }

@@ -10,7 +10,7 @@ Cette configuration personnelle utilise un clavier **français AZERTY** et **Alt
 | --- | --- |
 | Gestionnaire de fenêtres | Hyprland, configuration Lua |
 | Barre | Waybar |
-| Verrouillage | Hyprlock |
+| Verrouillage et veille | Hyprlock et Hypridle |
 | Lanceur d’applications | Rofi |
 | Menus Wi-Fi et Bluetooth | Wofi, NetworkManager et BlueZ |
 | Notifications | Sway Notification Center |
@@ -104,14 +104,14 @@ Le mode `--configs-only` nécessite les dépendances déjà installées, notamme
 | Alt + C | Ouvrir VS Code si installé, sinon Neovim |
 | Alt + L | Verrouiller la session |
 | Alt + Maj + S | Capturer une zone et la copier dans le presse-papiers |
-| Alt + `&`, `é`, `"`, `'` | Rejoindre les espaces de travail 1 à 4 |
+| Alt + `&`, `é`, `"`, `'`, `(`, `-` | Rejoindre les espaces de travail 1 à 6 |
 | Alt + Maj + touche d’espace de travail | Y déplacer la fenêtre |
 | Alt + Ctrl + R | Recharger Hyprland |
 | Alt + Maj + Q | Quitter Hyprland |
 
 Dans Waybar, le double-clic sur le réseau ou le Bluetooth ouvre le menu correspondant. Le clic droit ouvre l’éditeur de connexions ou Blueman.
 
-La cloche à droite de l’heure ouvre les notifications Gotify dans Rofi. Au premier clic, renseigner l’adresse HTTPS du serveur et un jeton créé dans **Clients**. Le jeton est enregistré dans `~/.config/waybar-gotify/account.json`, accessible au seul utilisateur.
+La cloche à gauche de la barre ouvre les notifications Gotify dans Rofi. Au premier clic, renseigner l’adresse HTTPS du serveur et un jeton créé dans **Clients**. Le jeton est enregistré dans `~/.config/waybar-gotify/account.json`, accessible au seul utilisateur.
 
 Choisir une notification pour la lire dans la même fenêtre. **Échap** ou **Retour** ramène à la ligne sélectionnée. **Plus anciennes** permet de remonter l’historique. La cloche affiche un point si de nouveaux messages sont arrivés depuis la dernière ouverture de la boîte de réception.
 
@@ -151,10 +151,12 @@ Les fichiers installés se trouvent dans [`home/`](home/). Modifier un fichier �
 - **Réglages propres à une machine** : créer `~/.config/hypr/local.lua`, chargé à la fin de la configuration et ignoré par Git.
 - **Waybar** : modules dans `home/.config/waybar/config.jsonc`, apparence dans `style.css`.
 - **Fish** : configuration, alias et fonctions dans `home/.config/fish/`.
+- **Alias personnels** : les placer dans `~/.bash_aliases`, hors du dépôt. Fish charge ce fichier s’il existe, après les alias fournis.
+- **Menu d’extinction** : actions dans `home/.config/rofi/scripts/powermenu.sh`, apparence dans `powermenu.rasi`.
 - **Fonds** : `wallpaper.jpg` et `lockscreen.jpg` dans `home/.local/share/dotfiles/`.
 - **SSH** : conserver les hôtes et réglages personnels dans `~/.ssh/config`, hors du dépôt. L’installateur ne modifie pas ce fichier ; les dossiers `.ssh/` sont ignorés par Git.
 
-Le Wi-Fi et le rétroéclairage utilisent la détection automatique. Les réglages d’écran, les pilotes et les profils réseau restent à adapter au matériel.
+Le Wi-Fi (première interface `wl*`) et le rétroéclairage utilisent la détection automatique. Les réglages d’écran, les pilotes et les profils réseau restent à adapter au matériel.
 
 ### Bitwarden
 

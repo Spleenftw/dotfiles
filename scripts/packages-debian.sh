@@ -14,6 +14,8 @@ sudo apt-get install -y "${packages[@]}"
 # Lua configuration targets this validated release. Fail if unavailable instead
 # of silently installing a newer incompatible configuration API.
 sudo apt-get install -y -t trixie-backports 'hyprland=0.55.2+ds-1~bpo13+1' 'hyprlock=0.9.6-1~bpo13+1'
+# hypridle is only packaged in backports.
+sudo apt-get install -y -t trixie-backports hypridle
 if ! command -v wal >/dev/null && [[ ! -x $HOME/.local/bin/wal ]]; then
   (cd "$ROOT/assets/sources" && sha256sum --check SHA256SUMS)
   pipx install "$ROOT/assets/sources/pywal16-3.8.15.tar.gz"
